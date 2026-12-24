@@ -64,5 +64,26 @@ export function getValue(v) {
   }
 }
 
+/**
+ * Make a value safe to be written as the content of an XML comment.
+ * @param {*} val
+ * @returns {string}
+ */
+export function safeComment(val) {
+  return String(val)
+    .replace(/--/g, '- -')   // -- is illegal anywhere in comment content
+    .replace(/--/g, '- -')   // a run of 3+ dashes leaves -- behind after the first pass
+    .replace(/-$/, '- ');    // trailing - would form --> with the closing delimiter
+}
+
+/**
+ * Make a value safe to be written as the content of a CDATA section.
+ * @param {*} val
+ * @returns {string}
+ */
+export function safeCdata(val) {
+  return String(val).replace(/\]\]>/g, ']]]]><![CDATA[>');
+}
+
 // const fakeCall = function(a) {return a;};
 // const fakeCallNoReturn = function() {};
