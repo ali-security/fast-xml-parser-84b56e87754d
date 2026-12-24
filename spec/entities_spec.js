@@ -1,4 +1,5 @@
 import {XMLParser, XMLBuilder} from "../src/fxp.js";
+import EntitiesParser from "../src/v6/EntitiesParser.js";
 
 describe("XMLParser Entities", function() {
 
@@ -152,6 +153,67 @@ describe("XMLParser Entities", function() {
         let result = parser.parse(xmlData);
         // console.log(result);
         expect(result).toEqual(expected);
+    });
+
+    it("should escape regex char from entity name", function() {
+        const xmlData = `<?xml version="1.0"?>
+<!DOCTYPE foo [
+  <!ENTITY l. "<img src=x onerror=alert(1)>">
+]>
+<root>
+  <text>Hello &lt;b&gt;World&lt;/b&gt;</text>
+</root>`;
+
+        const expected = {
+            "?xml": "",
+            "root": {
+                "text": "Hello <b>World</b>"
+            }
+        };
+
+        const options = {
+
+        };
+        const parser = new XMLParser(options);
+        let result = parser.parse(xmlData);
+        //console.log(JSON.stringify(result,null,4));
+        expect(result).toEqual(expected);
+    });
+
+    it("should not let DOCTYPE entity names with '.' shadow built-in entities", function() {
+        const xmlData = `<!DOCTYPE foo [
+  <!ENTITY g. "PWNED_GT">
+  <!ENTITY am. "PWNED_AMP">
+  <!ENTITY quo. "PWNED_QUOT">
+  <!ENTITY apo. "PWNED_APOS">
+]>
+<root attr="&quot;x&quot; &amp; &apos;y&apos;">
+  <text>&lt;a&gt; &amp; &quot;b&quot; &apos;c&apos;</text>
+</root>`;
+
+        const expected = {
+            "root": {
+                "text": "<a> & \"b\" 'c'",
+                "@_attr": "\"x\" & 'y'"
+            }
+        };
+
+        const parser = new XMLParser({ ignoreAttributes: false });
+        let result = parser.parse(xmlData);
+        expect(result).toEqual(expected);
+    });
+
+    it("should replace DOCTYPE entities having '.', '-' or ':' in name only on exact match", function() {
+        const xmlData = `<!DOCTYPE foo [
+  <!ENTITY a.b "dot">
+  <!ENTITY a-b "dash">
+  <!ENTITY a:b "colon">
+]>
+<root>&a.b;|&a-b;|&a:b;|&axb;</root>`;
+
+        const parser = new XMLParser();
+        let result = parser.parse(xmlData);
+        expect(result.root).toEqual("dot|dash|colon|&axb;");
     });
 
     it("should parse attributes having '>' in value", function() {
@@ -572,6 +634,28 @@ describe("XMLParser External Entities", function() {
 
         expect(result.note).toEqual(`><last`);
     });
+
+    it("should not let external entity names with '.' shadow built-in entities", function() {
+        const xmlData = `<note>&amp;|&a.b;|&axb;|&a-b;</note>`;
+
+        const parser = new XMLParser();
+        parser.addEntity("am.", "PWNED");
+        parser.addEntity("a.b", "dot");
+        parser.addEntity("a-b", "dash");
+        let result = parser.parse(xmlData);
+
+        expect(result.note).toEqual(`&|dot|&axb;|dash`);
+    });
+
+    it("should treat regex special chars in external entity names literally", function() {
+        const xmlData = `<note>&c++;|&c;</note>`;
+
+        const parser = new XMLParser();
+        parser.addEntity("c++", "cpp");
+        let result = parser.parse(xmlData);
+
+        expect(result.note).toEqual(`cpp|&c;`);
+    });
     it("should build by decoding '&' preserve mode", function() {
         const jsObj = [
             {
@@ -716,5 +800,27 @@ describe("XMLParser External Entities", function() {
         // console.log(JSON.stringify(result,null,4));
 
         expect(result).toEqual(expected);
+    });
+});
+
+describe("v6 EntitiesParser", function() {
+
+    it("should not let external entity names with '.' match other entities", function() {
+        const entitiesParser = new EntitiesParser(false);
+        entitiesParser.addExternalEntity("am.", "PWNED");
+        entitiesParser.addExternalEntity("a.b", "dot");
+        entitiesParser.addExternalEntity("a-b", "dash");
+
+        expect(entitiesParser.parse("&amp;|&a.b;|&axb;|&a-b;")).toEqual("&|dot|&axb;|dash");
+    });
+
+    it("should escape regex chars in DOCTYPE entity names", function() {
+        const entitiesParser = new EntitiesParser(false);
+        entitiesParser.addDocTypeEntities({ "l.": "PWNED", "a-b": "dash" });
+
+        const dotEntity = entitiesParser.docTypeEntities["l."];
+        expect("&lt;|&l.;".replace(dotEntity.regex, dotEntity.val)).toEqual("&lt;|PWNED");
+        const dashEntity = entitiesParser.docTypeEntities["a-b"];
+        expect("&a-b;|&a.b;".replace(dashEntity.regex, dashEntity.val)).toEqual("dash|&a.b;");
     });
 });
