@@ -455,4 +455,37 @@ describe("XMLParser StopNodes", function () {
     expect(result).toEqual(expected);
 
   });
+  it("should not rescan the rest of the document for every '<' without closing '>' inside a stop node", function() {
+    const xmlData = "<root><script>" + "<a".repeat(50000);
+    const parser = new XMLParser({ stopNodes: ["*.script"] });
+
+    const start = Date.now();
+    expect(() => parser.parse(xmlData)).toThrowError("Unexpected end of script");
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+  it("should treat '<' as text once a tag inside a stop node can not be closed", function() {
+    const xmlData = `<root><script><a "x<x<x<</script></root>`;
+    const expected = {
+      "root": {
+        "script": `<a "x<x<x<`
+      }
+    };
+    const parser = new XMLParser({ stopNodes: ["*.script"] });
+
+    const result = parser.parse(xmlData);
+    expect(result).toEqual(expected);
+  });
+  it("should still count nested stop node tags after a '<' without closing '>'", function() {
+    const xmlData = `<root><script>x <" y <script type="a">inner</script> <script/> z</script><b>1</b></root>`;
+    const expected = {
+      "root": {
+        "script": `x <" y <script type="a">inner</script> <script/> z`,
+        "b": 1
+      }
+    };
+    const parser = new XMLParser({ stopNodes: ["*.script"] });
+
+    const result = parser.parse(xmlData);
+    expect(result).toEqual(expected);
+  });
 });
