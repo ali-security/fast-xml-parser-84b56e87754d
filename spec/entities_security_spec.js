@@ -111,6 +111,89 @@ describe("XMLParser entity expansion security", function () {
         parser.parse(xmlData);
       }).toThrowError(/Entity expansion limit exceeded/);
     });
+
+    it("should count standard entities against the limit", function () {
+      const xmlData = `<root>${'&lt;'.repeat(30)}</root>`;
+
+      const options = {
+        processEntities: {
+          enabled: true,
+          maxTotalExpansions: 20
+        }
+      };
+      const parser = new XMLParser(options);
+
+      expect(function () {
+        parser.parse(xmlData);
+      }).toThrowError(/Entity expansion limit exceeded: 30 > 20/);
+    });
+
+    it("should count external entities against the limit", function () {
+      const xmlData = `<root>${'&ext;'.repeat(30)}</root>`;
+
+      const options = {
+        processEntities: {
+          enabled: true,
+          maxTotalExpansions: 20
+        }
+      };
+      const parser = new XMLParser(options);
+      parser.addEntity("ext", "external");
+
+      expect(function () {
+        parser.parse(xmlData);
+      }).toThrowError(/Entity expansion limit exceeded: 30 > 20/);
+    });
+
+    it("should count named and hex html entities against the limit", function () {
+      const options = {
+        htmlEntities: true,
+        processEntities: {
+          enabled: true,
+          maxTotalExpansions: 20
+        }
+      };
+
+      expect(function () {
+        new XMLParser(options).parse(`<root>${'&copy;'.repeat(30)}</root>`);
+      }).toThrowError(/Entity expansion limit exceeded: 30 > 20/);
+
+      expect(function () {
+        new XMLParser(options).parse(`<root>${'&#x41;'.repeat(30)}</root>`);
+      }).toThrowError(/Entity expansion limit exceeded: 30 > 20/);
+    });
+
+    it("should count DOCTYPE and standard entities together", function () {
+      const xmlData = `<!DOCTYPE root [<!ENTITY e "X">]><root>${'&e;'.repeat(15)}${'&gt;'.repeat(10)}</root>`;
+
+      const options = {
+        processEntities: {
+          enabled: true,
+          maxTotalExpansions: 20
+        }
+      };
+      const parser = new XMLParser(options);
+
+      expect(function () {
+        parser.parse(xmlData);
+      }).toThrowError(/Entity expansion limit exceeded: 25 > 20/);
+    });
+
+    it("should allow standard and html entities within limit", function () {
+      const xmlData = `<root>${'&lt;'.repeat(10)}${'&#65;'.repeat(10)}</root>`;
+
+      const options = {
+        htmlEntities: true,
+        processEntities: {
+          enabled: true,
+          maxTotalExpansions: 20
+        }
+      };
+      const parser = new XMLParser(options);
+      const result = parser.parse(xmlData);
+
+      expect(result.root).toEqual('<'.repeat(10) + 'A'.repeat(10));
+    });
   });
 
   // =================================================================
